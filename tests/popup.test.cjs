@@ -44,7 +44,7 @@ async function setup(fail=false,copyFail=false,preview={}){
    tabs:{query:async options=>{
     queries.push(options);
     if(fail)throw Error('fail');
-    return [{windowId,url:'https://www.figma.com/community',title:'Figma Community'}];
+    return [{windowId,url:'https://www.figma.com/community',title:'Figma Community',...preview.tab}];
    }},
    windows:{getCurrent:async ()=>({id:windowId})}
   },
@@ -66,9 +66,26 @@ async function setup(fail=false,copyFail=false,preview={}){
  await new Promise(resolve=>setImmediate(resolve));
  return {e,tabs,document,firstFormat,timers,copied,copiedImages,downloads,queries,messages,encoded};
 }
-(async()=>{let t=await setup();const e=t.e;assert.equal(e['page-title'].textContent,'Figma Community');assert.equal(e.download.disabled,false);assert.equal(e.qr.hidden,false);await e.copy.listeners.click();assert.deepEqual(t.copied,['https://www.figma.com/community']);assert.equal(e['copy-label'].textContent,'✓ 已复制');const timer=[...t.timers.values()].find(x=>x.ms===1500);assert.ok(timer);timer.fn();assert.equal(e['copy-label'].textContent,'复制链接');await e.download.listeners.click();assert.equal(t.downloads.length,1);
+(async()=>{let t=await setup();const e=t.e;assert.equal(e['page-title'].textContent,'Figma Community');assert.equal(e.download.disabled,false);assert.equal(e.qr.hidden,false);await e.copy.listeners.click();assert.deepEqual(t.copied,['Figma Community - https://www.figma.com/community']);assert.equal(e['copy-label'].textContent,'✓ 已复制');const timer=[...t.timers.values()].find(x=>x.ms===1500);assert.ok(timer);timer.fn();assert.equal(e['copy-label'].textContent,'复制标题-链接');await e.download.listeners.click();assert.equal(t.downloads.length,1);
 assert.match(t.downloads[0].name,/\.png$/);
 assert.equal(t.downloads[0].blob.type,'image/png');
+
+const url = 'https://example.com/?q=' + 'a'.repeat(120) + '#section';
+const prefix = '页'.repeat(98) + '👩🏽‍💻';
+for (const [title, expected] of [
+ [prefix + '末', prefix + '末 - ' + url],
+ [prefix + '末尾', prefix + '… - ' + url],
+ ['  标题  ', '标题 - ' + url],
+ [url, url],
+ ['  ' + url + '  ', url],
+ ['  ', url],
+ [undefined, url]
+]) {
+ const page = await setup(false, false, {tab: {title, url}});
+ await page.e.copy.listeners.click();
+ assert.deepEqual(page.copied, [expected]);
+ assert.deepEqual(page.encoded, [url]);
+}
 
 const formatButton=e['download-format'], formatOptions=e['download-formats'];
 assert.equal(formatButton.disabled,false);

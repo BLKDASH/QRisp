@@ -2,6 +2,8 @@
 const $ = id => document.getElementById(id);
 const QUIET_ZONE = 4, QR_INK = '#171717', DOWNLOAD_SIZE = 1400;
 const PNG_MIME = 'image/png';
+const MAX_COPIED_TITLE_LENGTH = 100;
+let currentTitle = '';
 let currentUrl = '', mode = 'page', matrix = null, encodedText = '', composing = false, copyTimer, generation = 0;
 const downloadGroup = $('download-group');
 const formatButton = $('download-format');
@@ -25,7 +27,7 @@ function closeFormats(restoreFocus = false) {
  formatButton.setAttribute('aria-expanded','false');
  if(restoreFocus)formatButton.focus();
 }
-function resetCopy(){clearTimeout(copyTimer);$('copy').classList.remove('copied');$('copy-label').textContent=mode==='page'?'复制链接':'复制二维码';}
+function resetCopy(){clearTimeout(copyTimer);$('copy').classList.remove('copied');$('copy-label').textContent=mode==='page'?'复制标题-链接':'复制二维码';}
 function invalidate(label='二维码预览') {
  generation++;matrix=null;encodedText='';$('qr').hidden=true;$('empty').hidden=false;$('empty-title').textContent=label;$('preview').classList.add('empty');
  $('download').disabled=formatButton.disabled=$('copy').disabled=true;
@@ -97,13 +99,27 @@ function rasterImage(cells, mime) {
   },mime,0.98);
  });
 }
+function formatPageLink(title, url) {
+ const trimmedTitle = title.trim();
+ if (!trimmedTitle || trimmedTitle === url) return url;
+ const characters = [];
+ const segments = new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(trimmedTitle);
+ for (const {segment} of segments) {
+  if (characters.length === MAX_COPIED_TITLE_LENGTH) {
+   characters[MAX_COPIED_TITLE_LENGTH - 1] = '…';
+   break;
+  }
+  characters.push(segment);
+ }
+ return `${characters.join('')} - ${url}`;
+}
 $('copy').addEventListener('click',async()=>{
  if(!matrix)return;
  const token = generation;
  const copyLink = mode==='page';
  const failure = copyLink?'复制失败，请重试或手动复制内容。':'复制二维码失败，请重试或下载图片。';
  try {
-  if(copyLink)await navigator.clipboard.writeText(encodedText);
+  if(copyLink)await navigator.clipboard.writeText(formatPageLink(currentTitle, encodedText));
   else {
    const image = await rasterImage(matrix,PNG_MIME);
    if(token!==generation)return;
@@ -202,8 +218,9 @@ async function loadCurrentPage() {
     const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
     windowId = tab?.windowId;
     currentUrl = tab?.url || '';
-    $('page-title').textContent = tab?.title || '当前页面';
-    $('page-title').title = tab?.title || '';
+    currentTitle = tab?.title || '';
+    $('page-title').textContent = currentTitle || '当前页面';
+    $('page-title').title = currentTitle;
   } catch {
     $('page-title').textContent = '当前页面';
   }
